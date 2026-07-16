@@ -1,0 +1,65 @@
+FROM ubuntu:22.04
+
+# Non-interactive 설정으로 apt-get 중 사용자 입력 대기 방지
+ENV DEBIAN_FRONTEND=noninteractive
+
+# 필수 빌드 도구 및 라이브러리 의존성 설치
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    cmake \
+    git \
+    pkg-config \
+    libssl-dev \
+    nasm \
+    yasm \
+    libtool \
+    autoconf \
+    automake \
+    libxml2-dev \
+    libopus-dev \
+    libvpx-dev \
+    libx264-dev \
+    libx265-dev \
+    libfdk-aac-dev \
+    libboost-all-dev \
+    wget \
+    && rm -rf /var/lib/apt/lists/*
+
+# 1. SRT 라이브러리 소스 빌드 (FFmpeg libsrt 연동용)
+RUN git clone --depth 1 https://github.com/Haivision/srt.git /tmp/srt && \
+    cd /tmp/srt && \
+    mkdir build && cd build && \
+    cmake -DCMAKE_BUILD_TYPE=Release -DENABLE_SHARED=ON -DENABLE_STATIC=OFF .. && \
+    make -j$(nproc) && \
+    make install && \
+    ldconfig && \
+    rm -rf /tmp/srt
+
+# 2. FFmpeg 최신 개발 버전(8.x에 준하는 master 브랜치) 소스 빌드
+RUN git clone --depth 1 https://github.com/FFmpeg/FFmpeg.git /tmp/ffmpeg && \
+    cd /tmp/ffmpeg && \
+    ./configure \
+      --prefix=/usr/local \
+      --enable-shared \
+      --enable-pic \
+      --enable-gpl \
+      --enable-nonfree \
+      --enable-openssl \
+      --enable-libsrt \
+      --enable-libopus \
+      --enable-libvpx \
+      --enable-libx264 \
+      --enable-libx265 \
+      --enable-libfdk-aac \
+      --disable-doc \
+      --disable-htmlpages \
+      --disable-manpages \
+      --disable-podpages \
+      --disable-txtpages && \
+    make -j$(nproc) && \
+    make install && \
+    ldconfig && \
+    rm -rf /tmp/ffmpeg
+
+# 기본 빌드 캐시 디렉터리 및 환경 세팅
+WORKDIR /workspace
